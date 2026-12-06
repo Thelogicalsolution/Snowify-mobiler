@@ -1,4 +1,4 @@
-﻿package com.snowifymobile
+package com.snowifymobile
 
 import android.app.Application
 import com.facebook.react.PackageList
@@ -15,12 +15,14 @@ class MainApplication : Application(), ReactApplication {
       packageList =
         PackageList(this).packages.apply {
           add(NewPipeExtractorPackage())
+          add(SnowifyLogsPackage())
         },
     )
   }
 
   override fun onCreate() {
     super.onCreate()
+    CrashLog.install(this)
     loadReactNative(this)
   }
 }
