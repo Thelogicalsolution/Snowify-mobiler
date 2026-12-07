@@ -13,7 +13,7 @@ import kotlinx.coroutines.launch
 
 // Reads the app's own lines from the phone's system log (logcat).
 object LogcatReader {
-    // Warnings and above are always kept; lower levels only for these tags.
+    // Errors are always kept; lower levels only for these tags.
     private val KEEP_TAGS = setOf(
         "ReactNativeJS",
         "ReactNative",
@@ -24,12 +24,24 @@ object LogcatReader {
         "m.snowifymobile",
     )
 
+    // Warnings from these tags are startup noise.
+    private val NOISE_TAGS = setOf(
+        "unknown:ViewManagerPropertyUpdater",
+        "unknown:BridgelessReact",
+    )
+
     private fun keep(line: String): Boolean {
         val parts = line.split(' ').filter { it.isNotEmpty() }
         if (parts.size < 6) return true
         val priority = parts[4]
-        if (priority == "W" || priority == "E" || priority == "F") return true
-        return parts[5].removeSuffix(":") in KEEP_TAGS
+        val tag = parts[5].removeSuffix(":")
+        if (priority == "E" || priority == "F") return true
+        if (priority == "W") {
+            if (tag in NOISE_TAGS) return false
+            if (line.contains("Access denied finding property")) return false
+            return true
+        }
+        return tag in KEEP_TAGS
     }
 
     fun read(lineCount: Int, maxChars: Int, timeoutMs: Long): String {
@@ -75,7 +87,7 @@ object LogcatReader {
         val shown = if (kept.size > lineCount) kept.subList(kept.size - lineCount, kept.size) else kept
         var body = shown.joinToString("\n")
         if (body.length > maxChars) body = body.substring(body.length - maxChars)
-        var text = "(warnings, errors and key tags only: ${shown.size} lines kept out of the last ${all.size})\n" + body
+        var text = "(errors, warnings and key tags only: ${shown.size} lines kept out of the last ${all.size})\n" + body
         if (timedOut) text += "\n(reading the log timed out; the newest lines may be missing)"
         return text
     }
