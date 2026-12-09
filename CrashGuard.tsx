@@ -15,11 +15,15 @@ import ReactNativeBlobUtil from 'react-native-blob-util';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getDebugLogs, logDebug } from './DebugLog';
 
+type Lang = 'en' | 'uk';
+
 type Report = {
-  title: string;
+  kind: 'problem' | 'closed';
+  count?: number;
   summary: string;
   body: string;
   fromFile?: boolean;
+  collecting?: boolean;
   logcat?: Promise<string>;
 };
 
@@ -29,9 +33,114 @@ const BORDER = '#252530';
 const ACCENT = '#A855F7';
 const TEXT_DIM = '#8A8A9A';
 const SESSION_KEYS = ['snowify_session', 'snowify_session_position'];
+const SETTINGS_KEY = 'snowify_settings';
 const PENDING_FILE = 'crash_pending.txt';
 const REPORT_HEADER = '=== CRASH REPORT ===';
 const MAX_POPUPS = 8;
+
+// ---- texts (the report body that is shared with the developer stays English) ----
+type Strings = {
+  problem: string;
+  closedOnce: string;
+  closedMany: (n: number) => string;
+  stopped: string;
+  show: string;
+  hide: string;
+  copy: string;
+  clear: string;
+  dismiss: string;
+  retry: string;
+  copied: string;
+  cleared: string;
+  hint: string;
+  loading: string;
+  collecting: string;
+};
+
+// Ukrainian word for "time(s)": 1 raz, 2-4 razy, 5+ raziv.
+function timesUk(n: number): string {
+  const m10 = n % 10;
+  const m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return '\u0440\u0430\u0437';
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return '\u0440\u0430\u0437\u0438';
+  return '\u0440\u0430\u0437\u0456\u0432';
+}
+
+const STRINGS: Record<Lang, Strings> = {
+  en: {
+    problem: 'Snowify hit a problem',
+    closedOnce: 'Snowify closed unexpectedly last time',
+    closedMany: (n: number) => `Snowify closed unexpectedly (${n} times)`,
+    stopped: 'The app stopped unexpectedly.',
+    show: 'Show details',
+    hide: 'Hide details',
+    copy: 'Copy report',
+    clear: 'Clear saved playback',
+    dismiss: 'Dismiss',
+    retry: 'Try again',
+    copied: 'Report copied',
+    cleared: 'Saved playback cleared',
+    hint:
+      'Clear saved playback forgets the queue and position stored on this phone. Try it if the app keeps crashing when it opens.',
+    loading: '(loading...)',
+    collecting: 'Collecting details...',
+  },
+  uk: {
+    // Snowify hit a problem
+    problem: '\u0423 Snowify \u0441\u0442\u0430\u043b\u0430\u0441\u044f \u043f\u043e\u043c\u0438\u043b\u043a\u0430',
+    // Snowify closed unexpectedly last time
+    closedOnce:
+      'Snowify \u043c\u0438\u043d\u0443\u043b\u043e\u0433\u043e \u0440\u0430\u0437\u0443 \u043d\u0435\u0441\u043f\u043e\u0434\u0456\u0432\u0430\u043d\u043e \u0437\u0430\u043a\u0440\u0438\u0432\u0441\u044f',
+    // Snowify closed unexpectedly (N times)
+    closedMany: (n: number) =>
+      `Snowify \u043d\u0435\u0441\u043f\u043e\u0434\u0456\u0432\u0430\u043d\u043e \u0437\u0430\u043a\u0440\u0438\u0432\u0430\u0432\u0441\u044f (${n} ${timesUk(n)})`,
+    // The app stopped unexpectedly.
+    stopped:
+      '\u0414\u043e\u0434\u0430\u0442\u043e\u043a \u043d\u0435\u0441\u043f\u043e\u0434\u0456\u0432\u0430\u043d\u043e \u0437\u0443\u043f\u0438\u043d\u0438\u0432\u0441\u044f.',
+    // Show details
+    show: '\u041f\u043e\u043a\u0430\u0437\u0430\u0442\u0438 \u043f\u043e\u0434\u0440\u043e\u0431\u0438\u0446\u0456',
+    // Hide details
+    hide: '\u0421\u0445\u043e\u0432\u0430\u0442\u0438 \u043f\u043e\u0434\u0440\u043e\u0431\u0438\u0446\u0456',
+    // Copy report
+    copy: '\u041a\u043e\u043f\u0456\u044e\u0432\u0430\u0442\u0438 \u0437\u0432\u0456\u0442',
+    // Clear saved playback
+    clear:
+      '\u041e\u0447\u0438\u0441\u0442\u0438\u0442\u0438 \u0437\u0431\u0435\u0440\u0435\u0436\u0435\u043d\u0435 \u0432\u0456\u0434\u0442\u0432\u043e\u0440\u0435\u043d\u043d\u044f',
+    // Dismiss
+    dismiss: '\u0417\u0430\u043a\u0440\u0438\u0442\u0438',
+    // Try again
+    retry: '\u0421\u043f\u0440\u043e\u0431\u0443\u0432\u0430\u0442\u0438 \u0449\u0435 \u0440\u0430\u0437',
+    // Report copied
+    copied: '\u0417\u0432\u0456\u0442 \u0441\u043a\u043e\u043f\u0456\u0439\u043e\u0432\u0430\u043d\u043e',
+    // Saved playback cleared
+    cleared:
+      '\u0417\u0431\u0435\u0440\u0435\u0436\u0435\u043d\u0435 \u0432\u0456\u0434\u0442\u0432\u043e\u0440\u0435\u043d\u043d\u044f \u043e\u0447\u0438\u0449\u0435\u043d\u043e',
+    // Clear saved playback forgets the queue and position stored on this phone. Try it if the app keeps crashing when it opens.
+    hint:
+      '\u041e\u0447\u0438\u0449\u0435\u043d\u043d\u044f \u0437\u0431\u0435\u0440\u0435\u0436\u0435\u043d\u043e\u0433\u043e \u0432\u0456\u0434\u0442\u0432\u043e\u0440\u0435\u043d\u043d\u044f \u0441\u0442\u0438\u0440\u0430\u0454 \u0447\u0435\u0440\u0433\u0443 \u0439 \u043f\u043e\u0437\u0438\u0446\u0456\u044e, \u0437\u0431\u0435\u0440\u0435\u0436\u0435\u043d\u0456 \u043d\u0430 \u0446\u044c\u043e\u043c\u0443 \u0442\u0435\u043b\u0435\u0444\u043e\u043d\u0456. \u0421\u043f\u0440\u043e\u0431\u0443\u0439\u0442\u0435, \u044f\u043a\u0449\u043e \u0434\u043e\u0434\u0430\u0442\u043e\u043a \u043f\u043e\u0441\u0442\u0456\u0439\u043d\u043e \u0437\u0430\u043a\u0440\u0438\u0432\u0430\u0454\u0442\u044c\u0441\u044f \u043f\u0456\u0434 \u0447\u0430\u0441 \u0437\u0430\u043f\u0443\u0441\u043a\u0443.',
+    // (loading...)
+    loading: '(\u0437\u0430\u0432\u0430\u043d\u0442\u0430\u0436\u0435\u043d\u043d\u044f...)',
+    // Collecting details...
+    collecting: '\u0417\u0431\u0438\u0440\u0430\u044e \u043f\u043e\u0434\u0440\u043e\u0431\u0438\u0446\u0456...',
+  },
+};
+
+// The app language is saved by the Settings screen; read it fresh when a crash screen opens.
+let cachedLang: Lang = 'en';
+
+async function loadLang(): Promise<Lang> {
+  try {
+    const raw = await AsyncStorage.getItem(SETTINGS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.language === 'uk') cachedLang = 'uk';
+      else if (parsed && parsed.language === 'en') cachedLang = 'en';
+    }
+  } catch {
+    // keep the last known language
+  }
+  return cachedLang;
+}
 
 // ---- reports waiting to be shown ----
 let listener: ((r: Report) => void) | null = null;
@@ -90,7 +199,7 @@ function buildJsReport(kind: string, error: any, extra: string = ''): Report {
     `${detail}\n` +
     (extra ? `\n${extra}\n` : '') +
     `\n--- Recent debug log (in-app) ---\n${logs}\n`;
-  return { title: 'Snowify hit a problem', summary, body, logcat: fetchLogcat(250) };
+  return { kind: 'problem', summary, body, logcat: fetchLogcat(250) };
 }
 
 // ---- crashes from the last run (written by CrashLog.kt) ----
@@ -122,8 +231,9 @@ async function readPendingNativeCrash(): Promise<Report | null> {
     const m = /^Summary: (.*)$/m.exec(text);
     logDebug(`Crash report from the last run found (${count})`);
     return {
-      title: count > 1 ? `Snowify closed unexpectedly (${count} times)` : 'Snowify closed unexpectedly last time',
-      summary: m ? m[1] : 'The app stopped unexpectedly.',
+      kind: 'closed',
+      count,
+      summary: m ? m[1] : '',
       body: text,
       fromFile: true,
     };
@@ -138,6 +248,7 @@ let installed = false;
 export function installCrashHandlers() {
   if (installed) return;
   installed = true;
+  loadLang();
   try {
     const EU = (globalThis as any).ErrorUtils;
     if (EU && typeof EU.setGlobalHandler === 'function') {
@@ -173,7 +284,7 @@ export function installCrashHandlers() {
 }
 
 // ---- screens ----
-async function clearSavedPlayback() {
+async function clearSavedPlayback(toast: string) {
   for (const key of SESSION_KEYS) {
     try {
       await AsyncStorage.removeItem(key);
@@ -182,7 +293,7 @@ async function clearSavedPlayback() {
     }
   }
   logDebug('Crash screen: saved playback session cleared');
-  ToastAndroid.show('Saved playback cleared', ToastAndroid.SHORT);
+  ToastAndroid.show(toast, ToastAndroid.SHORT);
 }
 
 function Btn({ label, onPress, primary }: { label: string; onPress: () => void; primary?: boolean }) {
@@ -211,11 +322,22 @@ function ReportView({
   onPrimary,
 }: {
   report: Report;
-  primaryLabel: string;
+  primaryLabel: 'dismiss' | 'retry';
   onPrimary: () => void;
 }) {
   const [showDetails, setShowDetails] = React.useState(false);
   const [phoneLog, setPhoneLog] = React.useState<string | null>(null);
+  const [lang, setLang] = React.useState<Lang>(cachedLang);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    loadLang().then(l => {
+      if (!cancelled) setLang(l);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -230,10 +352,19 @@ function ReportView({
     };
   }, [report]);
 
+  const T = STRINGS[lang];
+  const title =
+    report.kind === 'closed'
+      ? report.count && report.count > 1
+        ? T.closedMany(report.count)
+        : T.closedOnce
+      : T.problem;
+  const summary = report.summary || T.stopped;
+
   const phoneSection = report.logcat
-    ? `\n--- Phone log (logcat, this app's lines) ---\n${phoneLog ?? '(loading...)'}\n`
+    ? `\n--- Phone log (logcat, this app's lines) ---\n${phoneLog ?? T.loading}\n`
     : '';
-  const fullBody = report.body + phoneSection;
+  const fullBody = report.collecting ? T.collecting : report.body + phoneSection;
 
   return (
     <View
@@ -246,9 +377,9 @@ function ReportView({
         maxHeight: '92%',
       }}
     >
-      <Text style={{ color: '#FFFFFF', fontSize: 18, fontWeight: '700' }}>{report.title}</Text>
+      <Text style={{ color: '#FFFFFF', fontSize: 18, fontWeight: '700' }}>{title}</Text>
       <Text style={{ color: TEXT_DIM, fontSize: 14, marginTop: 8 }} numberOfLines={showDetails ? undefined : 4}>
-        {report.summary}
+        {summary}
       </Text>
       {showDetails ? (
         <ScrollView
@@ -269,21 +400,18 @@ function ReportView({
         </ScrollView>
       ) : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 14 }}>
-        <Btn label={showDetails ? 'Hide details' : 'Show details'} onPress={() => setShowDetails(v => !v)} />
+        <Btn label={showDetails ? T.hide : T.show} onPress={() => setShowDetails(v => !v)} />
         <Btn
-          label="Copy report"
+          label={T.copy}
           onPress={() => {
             Clipboard.setString(fullBody);
-            ToastAndroid.show('Report copied', ToastAndroid.SHORT);
+            ToastAndroid.show(T.copied, ToastAndroid.SHORT);
           }}
         />
-        <Btn label="Clear saved playback" onPress={clearSavedPlayback} />
-        <Btn label={primaryLabel} onPress={onPrimary} primary />
+        <Btn label={T.clear} onPress={() => clearSavedPlayback(T.cleared)} />
+        <Btn label={primaryLabel === 'dismiss' ? T.dismiss : T.retry} onPress={onPrimary} primary />
       </View>
-      <Text style={{ color: TEXT_DIM, fontSize: 12 }}>
-        Clear saved playback forgets the queue and position stored on this phone. Try it if the app keeps
-        crashing when it opens.
-      </Text>
+      <Text style={{ color: TEXT_DIM, fontSize: 12 }}>{T.hint}</Text>
     </View>
   );
 }
@@ -292,7 +420,7 @@ function Popup({ report, onClose }: { report: Report; onClose: () => void }) {
   return (
     <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', padding: 16 }}>
-        <ReportView report={report} primaryLabel="Dismiss" onPrimary={onClose} />
+        <ReportView report={report} primaryLabel="dismiss" onPrimary={onClose} />
       </View>
     </Modal>
   );
@@ -322,9 +450,10 @@ class Boundary extends React.Component<{ children: React.ReactNode; onRetry: () 
   render() {
     if (!this.state.failed) return this.props.children;
     const report: Report = this.state.report ?? {
-      title: 'Snowify hit a problem',
+      kind: 'problem',
       summary: errorText(this.state.error).summary,
-      body: 'Collecting details...',
+      body: '',
+      collecting: true,
     };
     return (
       <View
@@ -337,7 +466,7 @@ class Boundary extends React.Component<{ children: React.ReactNode; onRetry: () 
           paddingBottom: 32,
         }}
       >
-        <ReportView report={report} primaryLabel="Try again" onPrimary={this.props.onRetry} />
+        <ReportView report={report} primaryLabel="retry" onPrimary={this.props.onRetry} />
       </View>
     );
   }
