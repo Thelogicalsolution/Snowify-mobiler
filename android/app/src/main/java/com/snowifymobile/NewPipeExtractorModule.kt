@@ -45,7 +45,7 @@ class NewPipeExtractorModule(reactContext: ReactApplicationContext) :
                 Localization("en", "US"),
                 ContentCountry("US")
             )
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             // Already initialized, safe to ignore
         }
     }
@@ -109,7 +109,7 @@ class NewPipeExtractorModule(reactContext: ReactApplicationContext) :
                 }
 
                 promise.resolve(results)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 promise.reject("SEARCH_ERROR", e.message, e)
             }
         }
@@ -167,7 +167,7 @@ class NewPipeExtractorModule(reactContext: ReactApplicationContext) :
                 )
 
                 promise.resolve(result)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 promise.reject("STREAM_ERROR", e.message, e)
             }
         }
@@ -228,7 +228,7 @@ class NewPipeExtractorModule(reactContext: ReactApplicationContext) :
                 }
 
                 promise.resolve(results)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 promise.reject("PALETTE_ERROR", e.message, e)
             }
         }
@@ -265,7 +265,7 @@ class NewPipeExtractorModule(reactContext: ReactApplicationContext) :
                     results.pushMap(map)
                 }
                 promise.resolve(results)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 promise.reject("RELATED_ERROR", e.message, e)
             }
         }
@@ -283,7 +283,7 @@ class NewPipeExtractorModule(reactContext: ReactApplicationContext) :
                 caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)
             )
             promise.resolve(onWifi)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             promise.reject("NETWORK_ERROR", e.message, e)
         }
     }
@@ -312,7 +312,7 @@ class NewPipeExtractorModule(reactContext: ReactApplicationContext) :
                     results.pushMap(map)
                 }
                 promise.resolve(results)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 promise.reject("PLAYLIST_SEARCH_ERROR", e.message, e)
             }
         }
@@ -360,7 +360,7 @@ class NewPipeExtractorModule(reactContext: ReactApplicationContext) :
                 result.putDouble("count", info.streamCount.toDouble())
                 result.putArray("tracks", tracks)
                 promise.resolve(result)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 promise.reject("PLAYLIST_ERROR", e.message, e)
             }
         }
@@ -378,7 +378,7 @@ class NewPipeExtractorModule(reactContext: ReactApplicationContext) :
                 map.putDouble("duration", info.duration.toDouble())
                 map.putString("uploaderUrl", info.uploaderUrl ?: "")
                 promise.resolve(map)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 promise.reject("META_ERROR", e.message, e)
             }
         }
@@ -426,7 +426,7 @@ class NewPipeExtractorModule(reactContext: ReactApplicationContext) :
                 intent.putExtra("audioUrl", audioStreamUrl)
                 intent.putExtra("startMs", (startSeconds * 1000).toLong())
                 activity.runOnUiThread { activity.startActivity(intent) }
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 promise.reject("VIDEO_ERROR", e.message, e)
             }
         }
@@ -460,7 +460,7 @@ class NewPipeExtractorModule(reactContext: ReactApplicationContext) :
                     results.pushMap(map)
                 }
                 promise.resolve(results)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 promise.reject("VIDEO_SEARCH_ERROR", e.message, e)
             }
         }
@@ -498,7 +498,7 @@ class NewPipeExtractorModule(reactContext: ReactApplicationContext) :
                 map.putBoolean("hasVideos", hasVideos)
                 map.putBoolean("hasPlaylists", hasPlaylists)
                 promise.resolve(map)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 promise.reject("CHANNEL_ERROR", e.message, e)
             }
         }
@@ -568,7 +568,7 @@ class NewPipeExtractorModule(reactContext: ReactApplicationContext) :
                 result.putArray("items", items)
                 result.putString("next", nextToken)
                 promise.resolve(result)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 promise.reject("CHANNEL_TAB_ERROR", e.message, e)
             }
         }
@@ -608,7 +608,7 @@ class NewPipeExtractorModule(reactContext: ReactApplicationContext) :
                 val total = r.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull()
                 total ?: (r.header("Content-Length")?.toLongOrNull() ?: -1L)
             }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             -1L
         }
     }
@@ -695,7 +695,7 @@ class NewPipeExtractorModule(reactContext: ReactApplicationContext) :
                     return@launch
                 }
                 promise.resolve(result)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 promise.reject("OPTIONS_ERROR", e.message, e)
             }
         }
@@ -739,7 +739,7 @@ class NewPipeExtractorModule(reactContext: ReactApplicationContext) :
                 result.putString("codec", video.codec ?: "")
                 result.putDouble("bytes", (vFile.length() + aFile.length()).toDouble())
                 promise.resolve(result)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 videoFile?.delete()
                 audioFile?.delete()
                 if (cancel.get()) {
@@ -809,7 +809,7 @@ class NewPipeExtractorModule(reactContext: ReactApplicationContext) :
                 result.putString("format", suffix)
                 result.putDouble("bytes", finalFile.length().toDouble())
                 promise.resolve(result)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 partFile?.delete()
                 if (cancel.get()) {
                     promise.reject("CANCELLED", "Download cancelled")
@@ -830,7 +830,7 @@ class NewPipeExtractorModule(reactContext: ReactApplicationContext) :
             val added = SongDownloads.enqueue(reactApplicationContext, items, quality, lang)
             SongDownloadService.start(reactApplicationContext)
             promise.resolve(added)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             promise.reject("QUEUE_ERROR", e.message, e)
         }
     }
@@ -842,12 +842,12 @@ class NewPipeExtractorModule(reactContext: ReactApplicationContext) :
             if (SongDownloads.openCount(ctx) > 0 && !SongDownloadService.running) {
                 try {
                     SongDownloadService.start(ctx)
-                } catch (e: Exception) {
+                } catch (e: Throwable) {
                     // not allowed right now (for example the 6 hour limit); try again later
                 }
             }
             promise.resolve(SongDownloads.snapshot(ctx))
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             promise.reject("QUEUE_ERROR", e.message, e)
         }
     }
@@ -857,7 +857,7 @@ class NewPipeExtractorModule(reactContext: ReactApplicationContext) :
         try {
             SongDownloads.ack(reactApplicationContext, org.json.JSONArray(urlsJson))
             promise.resolve(true)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             promise.reject("QUEUE_ERROR", e.message, e)
         }
     }
@@ -865,7 +865,7 @@ class NewPipeExtractorModule(reactContext: ReactApplicationContext) :
     fun deleteFile(path: String, promise: Promise) {
         try {
             promise.resolve(java.io.File(path).delete())
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             promise.resolve(false)
         }
     }
@@ -875,7 +875,7 @@ class NewPipeExtractorModule(reactContext: ReactApplicationContext) :
         try {
             val stat = android.os.StatFs(reactApplicationContext.filesDir.absolutePath)
             promise.resolve(stat.availableBytes.toDouble())
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             promise.resolve(-1.0)
         }
     }
@@ -899,7 +899,7 @@ class NewPipeExtractorModule(reactContext: ReactApplicationContext) :
             intent.putExtra("audioUrl", "file://" + audioPath)
             intent.putExtra("startMs", (startSeconds * 1000).toLong())
             activity.runOnUiThread { activity.startActivity(intent) }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             promise.reject("VIDEO_ERROR", e.message, e)
         }
     }
@@ -924,7 +924,7 @@ class NewPipeExtractorModule(reactContext: ReactApplicationContext) :
                                         val info = StreamInfo.getInfo(ServiceList.YouTube, u)
                                         val text = info.description?.content ?: ""
                                         Triple(u, text.take(2000), info.isUploaderVerified)
-                                    } catch (e: Exception) {
+                                    } catch (e: Throwable) {
                                         null
                                     }
                                 }
@@ -941,7 +941,7 @@ class NewPipeExtractorModule(reactContext: ReactApplicationContext) :
                     }
                 }
                 promise.resolve(out)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 promise.reject("DESCRIPTION_ERROR", e.message, e)
             }
         }
@@ -964,7 +964,7 @@ class NewPipeExtractorModule(reactContext: ReactApplicationContext) :
                     }
                 }
                 promise.resolve(out)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 promise.reject("CHAPTERS_ERROR", e.message, e)
             }
         }
@@ -988,7 +988,7 @@ class NewPipeExtractorModule(reactContext: ReactApplicationContext) :
                                     try {
                                         val info = StreamInfo.getInfo(ServiceList.YouTube, u)
                                         Pair(u, info.name ?: "")
-                                    } catch (e: Exception) {
+                                    } catch (e: Throwable) {
                                         null
                                     }
                                 }
@@ -1004,7 +1004,7 @@ class NewPipeExtractorModule(reactContext: ReactApplicationContext) :
                     }
                 }
                 promise.resolve(out)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 promise.reject("TITLES_ERROR", e.message, e)
             }
         }

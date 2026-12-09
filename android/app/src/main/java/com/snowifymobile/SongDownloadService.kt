@@ -53,7 +53,7 @@ object SongDownloads {
         return try {
             val f = queueFile(ctx)
             if (f.exists()) JSONObject(f.readText()) else emptyRoot()
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             emptyRoot()
         }
     }
@@ -317,7 +317,7 @@ class SongDownloadService : Service() {
                     Localization("en", "US"),
                     ContentCountry("US")
                 )
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 // already initialized
             }
             SongDownloads.recover(this)
@@ -327,7 +327,7 @@ class SongDownloadService : Service() {
                 }
                 if (stopRequested || SongDownloads.pendingCount(this) == 0) break
             }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             // fall through to cleanup
         } finally {
             finishRun()
@@ -353,7 +353,7 @@ class SongDownloadService : Service() {
                 val result = downloadOne(item)
                 SongDownloads.markDone(this, url, result.first, result.second)
                 doneCount.incrementAndGet()
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 if (userCancelled) {
                     // the item was already removed from the queue
                 } else if (stopRequested) {
@@ -396,7 +396,7 @@ class SongDownloadService : Service() {
             if (part.length() <= 0L) throw IOException("Empty file")
             if (size > 0 && part.length() < size) throw IOException("Download incomplete")
             if (!part.renameTo(finalFile)) throw IOException("Could not save the file")
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             part.delete()
             throw e
         }
@@ -428,7 +428,7 @@ class SongDownloadService : Service() {
                 val total = r.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull()
                 total ?: (r.header("Content-Length")?.toLongOrNull() ?: -1L)
             }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             -1L
         }
     }
@@ -553,7 +553,7 @@ class SongDownloadService : Service() {
         try {
             val nm = getSystemService(NotificationManager::class.java)
             nm.notify(NOTIF_ID, buildNotification())
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             // the notification is optional
         }
     }
@@ -571,7 +571,7 @@ class SongDownloadService : Service() {
                 .build()
             val nm = getSystemService(NotificationManager::class.java)
             nm.notify(DONE_NOTIF_ID, n)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             // the notification is optional
         }
     }

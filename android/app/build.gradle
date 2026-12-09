@@ -22,6 +22,13 @@ android {
     compileSdk rootProject.ext.compileSdkVersion
 
     namespace "com.snowifymobile"
+
+    compileOptions {
+        // NewPipeExtractor uses Java methods that Android only has from 13 (API 33).
+        // Desugaring adds them for older phones (for example Android 12).
+        coreLibraryDesugaringEnabled true
+    }
+
     defaultConfig {
         applicationId "com.snowifymobile"
         minSdkVersion rootProject.ext.minSdkVersion
@@ -65,4 +72,6 @@ dependencies {
     implementation 'androidx.media3:media3-exoplayer:1.9.2'
     implementation 'androidx.media3:media3-ui:1.9.2'
     implementation 'androidx.media3:media3-common:1.9.2'
+
+    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs_nio:2.1.5'
 }
