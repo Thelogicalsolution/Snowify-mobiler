@@ -17,6 +17,8 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.core.view.ViewCompat
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.WindowManager
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -26,7 +28,9 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.PlayerView
@@ -64,10 +68,18 @@ object VideoBridge {
 }
 
 // Full-screen ad-free video player: a video stream and an audio stream merged by ExoPlayer.
+// Starts on a low-quality stream for a fast first frame, then switches to the full quality.
 class VideoPlayerActivity : Activity() {
     private var player: ExoPlayer? = null
     private var playerView: PlayerView? = null
     private var closed = false
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var sources: ProgressiveMediaSource.Factory? = null
+    private var fullVideoUrl = ""
+    private var audioStreamUrl = ""
+    private var upgraded = true
+    private var upgradeScheduled = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -76,6 +88,7 @@ class VideoPlayerActivity : Activity() {
 
         val videoUrl = intent.getStringExtra("videoUrl") ?: ""
         val audioUrl = intent.getStringExtra("audioUrl") ?: ""
+        val fastUrl = intent.getStringExtra("fastVideoUrl") ?: ""
         val startMs = intent.getLongExtra("startMs", 0L)
         if (videoUrl.isEmpty()) {
             closeWith(false, "No video address")
@@ -157,21 +170,35 @@ class VideoPlayerActivity : Activity() {
             .setConnectTimeoutMs(15000)
             .setReadTimeoutMs(15000)
             .setAllowCrossProtocolRedirects(true)
-        val sources = ProgressiveMediaSource.Factory(DefaultDataSource.Factory(this, factory))
-        val videoSource = sources.createMediaSource(MediaItem.fromUri(videoUrl))
-        val source = if (audioUrl.isNotEmpty()) {
-            MergingMediaSource(videoSource, sources.createMediaSource(MediaItem.fromUri(audioUrl)))
-        } else {
-            videoSource
-        }
+        sources = ProgressiveMediaSource.Factory(DefaultDataSource.Factory(this, factory))
+        fullVideoUrl = videoUrl
+        audioStreamUrl = audioUrl
 
-        val exo = ExoPlayer.Builder(this).build()
+        // Fast start: low-quality stream first, full quality after a few seconds.
+        val startFast = fastUrl.isNotEmpty() && audioUrl.isNotEmpty()
+        upgraded = !startFast
+        val source = buildSource(if (startFast) fastUrl else videoUrl)
+
+        // Start playing after about 1 second of data instead of the default.
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(15000, 50000, 1000, 2000)
+            .build()
+        val exo = ExoPlayer.Builder(this).setLoadControl(loadControl).build()
         exo.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_ENDED) closeWith(true, null)
+                if (state == Player.STATE_READY && !upgraded && !upgradeScheduled) {
+                    upgradeScheduled = true
+                    handler.postDelayed({ upgradeQuality() }, 3000)
+                }
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                // If the fast stream fails, fall back to the full quality instead of closing.
+                if (!upgraded) {
+                    upgradeQuality()
+                    return
+                }
                 closeWith(false, "${error.errorCodeName}: ${error.cause?.message ?: error.message}")
             }
         })
@@ -181,6 +208,28 @@ class VideoPlayerActivity : Activity() {
         exo.playWhenReady = true
         view.player = exo
         player = exo
+    }
+
+    private fun buildSource(videoUrl: String): MediaSource {
+        val factory = sources!!
+        val videoSource = factory.createMediaSource(MediaItem.fromUri(videoUrl))
+        return if (audioStreamUrl.isNotEmpty()) {
+            MergingMediaSource(videoSource, factory.createMediaSource(MediaItem.fromUri(audioStreamUrl)))
+        } else {
+            videoSource
+        }
+    }
+
+    // Swaps the fast stream for the full-quality one at the current position.
+    private fun upgradeQuality() {
+        if (closed || upgraded) return
+        val p = player ?: return
+        upgraded = true
+        val position = p.currentPosition
+        val wasPlaying = p.playWhenReady
+        p.setMediaSource(buildSource(fullVideoUrl), position)
+        p.prepare()
+        p.playWhenReady = wasPlaying
     }
 
     private fun hideBars() {
@@ -197,6 +246,7 @@ class VideoPlayerActivity : Activity() {
     private fun closeWith(ended: Boolean, error: String?) {
         if (closed) return
         closed = true
+        handler.removeCallbacksAndMessages(null)
         val position = player?.currentPosition ?: 0L
         playerView?.player = null
         player?.release()

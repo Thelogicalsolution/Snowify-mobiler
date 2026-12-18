@@ -401,11 +401,15 @@ class NewPipeExtractorModule(reactContext: ReactApplicationContext) :
 
                 val videoStreamUrl: String
                 var audioStreamUrl = ""
+                var fastVideoUrl = ""
                 val label: String
                 if (chosenVideo != null && audio != null) {
                     videoStreamUrl = chosenVideo.content
                     audioStreamUrl = audio.content
                     label = "${chosenVideo.height}p ${chosenVideo.codec ?: ""} + audio"
+                    val fast = adaptive.filter { it.height in 1..480 && it.codec?.startsWith("avc1") == true }.maxByOrNull { it.height }
+                        ?: adaptive.filter { it.height in 1..480 && it.codec?.startsWith("av01") != true }.maxByOrNull { it.height }
+                    if (fast != null && fast.height < chosenVideo.height) fastVideoUrl = fast.content
                 } else if (combined != null) {
                     videoStreamUrl = combined.content
                     label = "${combined.height}p combined"
@@ -424,6 +428,7 @@ class NewPipeExtractorModule(reactContext: ReactApplicationContext) :
                 val intent = android.content.Intent(activity, VideoPlayerActivity::class.java)
                 intent.putExtra("videoUrl", videoStreamUrl)
                 intent.putExtra("audioUrl", audioStreamUrl)
+                intent.putExtra("fastVideoUrl", fastVideoUrl)
                 intent.putExtra("startMs", (startSeconds * 1000).toLong())
                 activity.runOnUiThread { activity.startActivity(intent) }
             } catch (e: Throwable) {
