@@ -384,6 +384,44 @@ class NewPipeExtractorModule(reactContext: ReactApplicationContext) :
         }
     }
 
+    // Tells the native video screen which video it is about to play, so it can save progress for it.
+    @ReactMethod
+    fun rememberVideo(url: String, local: Boolean) {
+        VideoBridge.key = url
+        VideoBridge.local = local
+    }
+
+    // The video progress saved by VideoPlayerActivity (survives the app being closed), or null.
+    @ReactMethod
+    fun getSavedVideo(promise: Promise) {
+        try {
+            val p = reactApplicationContext.getSharedPreferences("snowify_video", android.content.Context.MODE_PRIVATE)
+            val url = p.getString("url", "") ?: ""
+            if (url.isEmpty()) {
+                promise.resolve(null)
+                return
+            }
+            val map = com.facebook.react.bridge.Arguments.createMap()
+            map.putString("url", url)
+            map.putDouble("positionMs", p.getLong("positionMs", 0L).toDouble())
+            map.putDouble("durationMs", p.getLong("durationMs", 0L).toDouble())
+            map.putBoolean("local", p.getBoolean("local", false))
+            promise.resolve(map)
+        } catch (e: Throwable) {
+            promise.resolve(null)
+        }
+    }
+
+    @ReactMethod
+    fun clearSavedVideo(promise: Promise) {
+        try {
+            reactApplicationContext.getSharedPreferences("snowify_video", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        } catch (e: Throwable) {
+            // ignore
+        }
+        promise.resolve(true)
+    }
+
     // Opens the native video screen (VideoPlayerActivity) for a YouTube video. The promise
     // resolves when that screen closes, with the position it stopped at.
     @ReactMethod

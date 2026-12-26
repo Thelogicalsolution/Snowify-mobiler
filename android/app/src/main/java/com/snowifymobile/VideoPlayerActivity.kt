@@ -39,6 +39,8 @@ import com.facebook.react.bridge.Promise
 
 // Hands the result of the video screen back to the JS promise that opened it.
 object VideoBridge {
+    @Volatile var key: String = ""
+    @Volatile var local: Boolean = false
     @Volatile private var pending: Promise? = null
     @Volatile private var label: String = ""
 
@@ -80,6 +82,9 @@ class VideoPlayerActivity : Activity() {
     private var audioStreamUrl = ""
     private var upgraded = true
     private var upgradeScheduled = false
+    private var deliberate = false
+    private var trackKey = ""
+    private var trackLocal = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -122,7 +127,7 @@ class VideoPlayerActivity : Activity() {
         mask.shape = GradientDrawable.OVAL
         mask.setColor(Color.BLACK)
         back.background = RippleDrawable(ColorStateList.valueOf(Color.argb(70, 255, 255, 255)), circle, mask)
-        back.setOnClickListener { closeWith(false, null) }
+        back.setOnClickListener { deliberate = true; closeWith(false, null) }
         val backParams = FrameLayout.LayoutParams(buttonSize, buttonSize, Gravity.TOP or Gravity.START)
         backParams.setMargins(margin, margin, margin, margin)
         root.addView(back, backParams)
@@ -207,7 +212,40 @@ class VideoPlayerActivity : Activity() {
         exo.prepare()
         exo.playWhenReady = true
         view.player = exo
+        val resumePrefs = getSharedPreferences("snowify_video", MODE_PRIVATE)
+        if (VideoBridge.key.isNotEmpty()) {
+            trackKey = VideoBridge.key
+            trackLocal = VideoBridge.local
+        } else {
+            trackKey = resumePrefs.getString("url", "") ?: ""
+            trackLocal = resumePrefs.getBoolean("local", false)
+        }
+        handler.postDelayed(saver, 3000)
         player = exo
+    }
+
+    // Saves the video and position every 3 s so they survive the app being closed or killed.
+    private val saver = object : Runnable {
+        override fun run() {
+            val p = player
+            if (!closed && p != null) saveProgress(p.currentPosition, p.duration, false)
+            handler.postDelayed(this, 3000)
+        }
+    }
+
+    private fun saveProgress(positionMs: Long, durationMs: Long, sync: Boolean) {
+        if (trackKey.isEmpty() || positionMs <= 0L) return
+        val e = getSharedPreferences("snowify_video", MODE_PRIVATE).edit()
+            .putString("url", trackKey)
+            .putBoolean("local", trackLocal)
+            .putLong("positionMs", positionMs)
+            .putLong("durationMs", if (durationMs > 0) durationMs else 0L)
+            .putLong("savedAt", System.currentTimeMillis())
+        if (sync) e.commit() else e.apply()
+    }
+
+    private fun clearSavedVideo() {
+        getSharedPreferences("snowify_video", MODE_PRIVATE).edit().clear().commit()
     }
 
     private fun buildSource(videoUrl: String): MediaSource {
@@ -248,6 +286,8 @@ class VideoPlayerActivity : Activity() {
         closed = true
         handler.removeCallbacksAndMessages(null)
         val position = player?.currentPosition ?: 0L
+        val duration = player?.duration ?: 0L
+        if (ended || deliberate) clearSavedVideo() else saveProgress(position, duration, true)
         playerView?.player = null
         player?.release()
         player = null

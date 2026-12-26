@@ -134,6 +134,8 @@ import {
   savePlaybackPosition,
   clearSession,
 } from './SessionStore';
+import { Alert as VideoResumeAlert } from 'react-native';
+import { getSavedVideo, clearSavedVideo, rememberVideo, saveVideoMeta, loadVideoMeta } from './VideoResume';
 import { loadHistory, saveHistory } from './HistoryStore';
 import { FollowedChannel, loadFollowing, saveFollowing } from './FollowStore';
 import { DownloadedVideo, loadVideoDownloads, saveVideoDownloads } from './VideoDownloadStore';
@@ -2165,9 +2167,54 @@ function AppContent() {
       ? { watch: 'Дивитися відео', opening: 'Відкриваю відео…', failed: 'Не вдалося відтворити відео' }
       : { watch: 'Watch video', opening: 'Opening video…', failed: 'Could not play the video' };
   const videoBusyRef = useRef(false);
+  const watchVideoLatest = useRef<(t: Track, s?: number) => void>(() => {});
+  watchVideoLatest.current = watchVideo;
+  const videoResumeAskedRef = useRef(false);
+
+  // After the app was closed during a video: offer to continue from the saved position.
+  useEffect(() => {
+    if (videoResumeAskedRef.current) return;
+    videoResumeAskedRef.current = true;
+    setTimeout(async () => {
+      const saved = await getSavedVideo();
+      if (!saved) return;
+      if (saved.positionMs < 5000) {
+        void clearSavedVideo();
+        return;
+      }
+      const meta = await loadVideoMeta();
+      const known = !!meta && meta.url === saved.url;
+      const name = known && meta && meta.name ? meta.name : saved.url;
+      const thumb = known && meta ? meta.thumbnailUrl : '';
+      const at = saved.positionMs / 1000;
+      logDebug(`Video resume offered: "${name}" at ${formatTime(at)}`);
+      const uk = settings.language === 'uk';
+      VideoResumeAlert.alert(
+        uk ? '\u041F\u0440\u043E\u0434\u043E\u0432\u0436\u0438\u0442\u0438 \u043F\u0435\u0440\u0435\u0433\u043B\u044F\u0434?' : 'Continue watching?',
+        `${name}\n${formatTime(at)}`,
+        [
+          {
+            text: uk ? '\u0417\u0430\u043A\u0440\u0438\u0442\u0438' : 'Dismiss',
+            style: 'cancel',
+            onPress: () => {
+              void clearSavedVideo();
+            },
+          },
+          {
+            text: uk ? '\u041F\u0440\u043E\u0434\u043E\u0432\u0436\u0438\u0442\u0438' : 'Continue',
+            onPress: () => {
+              void clearSavedVideo();
+              watchVideoLatest.current({ url: saved.url, name, thumbnailUrl: thumb }, at);
+            },
+          },
+        ],
+        { cancelable: false },
+      );
+    }, 1500);
+  }, []);
 
   // Pauses the audio, plays the video full screen, then hands the position back to the audio.
-  async function watchVideo(track: Track) {
+  async function watchVideo(track: Track, resumeAtSec?: number) {
     if (videoBusyRef.current) return;
     videoBusyRef.current = true;
     const sameTrack = nowPlaying?.url === track.url;
@@ -2181,6 +2228,9 @@ function AppContent() {
         startSec = progress.position || 0;
       }
     }
+    if (resumeAtSec && resumeAtSec > 0) startSec = resumeAtSec;
+    rememberVideo(track.url, !!videoDownloads.find(d => d.url === track.url));
+    void saveVideoMeta(track);
     logDebug(`Video: opening "${track.name}" at ${formatTime(startSec)}`);
     ToastAndroid.show(videoText.opening, ToastAndroid.SHORT);
     try {
